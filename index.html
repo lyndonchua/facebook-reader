@@ -23,7 +23,7 @@
 <body>
   <div class="app">
     <section class="top">
-      <div class="brand"><div class="logo">f</div><div><h1>Facebook Feed Reader</h1><p>Paste posts, save links, read summaries, filter by feed.</p></div></div>
+      <div class="brand"><div class="logo">f</div><div><h1>Facebook Feed Reader</h1><p>Paste Facebook URLs, sieve posts, save links, filter by feed.</p></div></div>
       <div class="tabs" id="tabs"></div>
       <div class="tools">
         <select id="typeFilter"><option value="all">All posts</option><option>Friends</option><option>Pages</option><option>Groups</option><option>Saved</option></select>
@@ -42,11 +42,17 @@
           <input id="headline" placeholder="Title / short headline" style="margin-bottom:10px" />
           <textarea id="postText" placeholder="Paste copied Facebook post text here"></textarea>
           <div class="actions"><button class="btn primary" onclick="addPost()">Save Post</button><button class="btn" onclick="clearForm()">Clear</button><button class="btn" onclick="loadSample()">Load Sample</button></div>
-          <div class="small">Tip: for privacy, this is local-first. It stores posts in this browser using localStorage.</div>
+          <div class="small">Tip: paste the Facebook post URL. The app will save and display posts by URL.</div>
         </section>
         <section class="feed" id="feed"></section>
       </main>
       <aside class="side">
+        <section class="settings">
+          <h2>URL sieve</h2>
+          <textarea id="urlSieve" placeholder="Paste Facebook text or many URLs here. The app will extract Facebook post/reel/video/story/group/page links."></textarea>
+          <div class="actions"><button class="btn primary" onclick="sieveUrls()">Sieve URLs</button><button class="btn" onclick="copySievedUrls()">Copy URLs</button><button class="btn" onclick="saveSievedUrls()">Save as Posts</button></div>
+          <div id="sieveResult" class="small"></div>
+        </section>
         <section class="settings">
           <h2>Bulk paste</h2>
           <textarea id="bulk" placeholder="Paste several posts. Separate each post with ---"></textarea>
@@ -65,6 +71,7 @@
 
 <script>
 const KEY='fb_reader_posts_v1';
+let sievedUrls=[];
 let active='All';
 const sample=[
  {id:crypto.randomUUID(),author:'CNA',type:'Pages',title:'Singapore updates',text:'Key updates from today. This is a sample post card. Paste actual Facebook content into the app to build your personal feed reader.',url:'',image:'',created:Date.now()-100000,read:false},
@@ -75,7 +82,7 @@ function posts(){return JSON.parse(localStorage.getItem(KEY)||'[]')}
 function save(x){localStorage.setItem(KEY,JSON.stringify(x))}
 function init(){ if(!localStorage.getItem(KEY)) save(sample); drawTabs(); render(); }
 function drawTabs(){ const names=['All','Friends','Pages','Groups','Saved','Unread']; tabs.innerHTML=names.map(n=>`<button class="tab ${active===n?'active':''}" onclick="active='${n}';drawTabs();render()">${n}</button>`).join(''); }
-function addPost(){ const p={id:crypto.randomUUID(),author:author.value.trim()||'Unknown',type:feedType.value,title:headline.value.trim()||'Untitled post',text:postText.value.trim(),url:postUrl.value.trim(),image:imageUrl.value.trim(),created:Date.now(),read:false}; if(!p.text){alert('Paste the post text first.');return} save([p,...posts()]); clearForm(); render(); }
+function addPost(){ const url=cleanFbUrl(postUrl.value.trim()); const p={id:crypto.randomUUID(),author:author.value.trim()||'Unknown',type:feedType.value,title:headline.value.trim()||url||'Untitled post',text:postText.value.trim()||url,url:url,image:imageUrl.value.trim(),created:Date.now(),read:false}; if(!p.url&&!p.text){alert('Paste a Facebook post URL or post text first.');return} if(p.url&&posts().some(x=>x.url===p.url)){alert('This URL is already saved.');return} save([p,...posts()]); clearForm(); render(); }
 function clearForm(){['author','postUrl','imageUrl','headline','postText'].forEach(id=>document.getElementById(id).value='')}
 function render(){ let q=search.value.toLowerCase(), t=typeFilter.value, arr=posts(); if(active!=='All') arr= active==='Unread'?arr.filter(p=>!p.read):arr.filter(p=>p.type===active); if(t!=='all') arr=arr.filter(p=>p.type===t); if(q) arr=arr.filter(p=>(p.title+p.text+p.author).toLowerCase().includes(q)); if(sortMode.value==='newest') arr.sort((a,b)=>b.created-a.created); if(sortMode.value==='oldest') arr.sort((a,b)=>a.created-b.created); if(sortMode.value==='unread') arr.sort((a,b)=>Number(a.read)-Number(b.read)||b.created-a.created); feed.innerHTML=arr.map(card).join('')||'<p>No posts found.</p>'; const all=posts(); stats.innerHTML=`Total: ${all.length}<br>Unread: ${all.filter(p=>!p.read).length}<br>Saved: ${all.filter(p=>p.type==='Saved').length}`; }
 function card(p){ const img=p.image?`<img class="cover" src="${esc(p.image)}" onerror="this.outerHTML='<div class=noimg>f</div>'">`:`<div class="noimg">f</div>`; return `<article class="feed-card">${img}<div class="body"><div class="meta">${esc(p.type)} · ${new Date(p.created).toLocaleDateString()} · ${p.read?'Read':'Unread'}</div><div class="title">${esc(p.title)}</div><div><span class="tag">${esc(p.author)}</span></div><div class="text">${esc(p.text).slice(0,180)}${p.text.length>180?'...':''}</div><div class="card-actions"><button class="pill" onclick="openPost('${p.id}')">Read</button>${p.url?`<a class="pill" href="${esc(p.url)}" target="_blank">Open</a>`:''}<button class="pill" onclick="toggleRead('${p.id}')">${p.read?'Unread':'Mark read'}</button><button class="pill" onclick="removePost('${p.id}')">Delete</button></div></div></article>` }
@@ -83,7 +90,44 @@ function openPost(id){ const p=posts().find(x=>x.id===id); if(!p)return; modalCo
 function closeModal(){modal.classList.remove('show')}
 function toggleRead(id){save(posts().map(p=>p.id===id?{...p,read:!p.read}:p));render()}
 function removePost(id){ if(confirm('Delete this post?')){save(posts().filter(p=>p.id!==id));render()} }
-function bulkImport(){ const chunks=bulk.value.split(/\n---+\n/g).map(s=>s.trim()).filter(Boolean); if(!chunks.length)return; const add=chunks.map(x=>({id:crypto.randomUUID(),author:'Bulk import',type:'Saved',title:x.split('\n')[0].slice(0,80)||'Imported post',text:x,url:'',image:'',created:Date.now(),read:false})); save([...add,...posts()]); bulk.value=''; render(); }
+function bulkImport(){ const chunks=bulk.value.split(/\n---+\n/g).map(s=>s.trim()).filter(Boolean); if(!chunks.length)return; const add=chunks.map(x=>{const urls=extractFbUrls(x); const u=urls[0]||''; return {id:crypto.randomUUID(),author:'Bulk import',type:'Saved',title:u||x.split('\n')[0].slice(0,80)||'Imported post',text:x,url:u,image:'',created:Date.now(),read:false}}); save([...add,...posts()]); bulk.value=''; render(); }
+
+function extractFbUrls(text){
+  const raw=(text.match(/https?:\/\/[^\s"'<>]+/gi)||[]).map(cleanFbUrl).filter(Boolean);
+  const fb=raw.filter(u=>/facebook\.com|fb\.watch|m\.facebook\.com|web\.facebook\.com/i.test(u));
+  return [...new Set(fb)];
+}
+function cleanFbUrl(u){
+  try{
+    u=u.replace(/[),.;]+$/,'');
+    const url=new URL(u);
+    const host=url.hostname.replace(/^www\./,'').replace(/^m\./,'').replace(/^web\./,'');
+    if(!/facebook\.com|fb\.watch/i.test(host)) return '';
+    const keep=new URL(url.origin+url.pathname);
+    ['story_fbid','id','fbid','v','set','comment_id','notif_id'].forEach(k=>{ if(url.searchParams.has(k)) keep.searchParams.set(k,url.searchParams.get(k)); });
+    return keep.toString();
+  }catch{return ''}
+}
+function sieveUrls(){
+  sievedUrls=extractFbUrls(urlSieve.value);
+  sieveResult.innerHTML=sievedUrls.length?`Found ${sievedUrls.length} Facebook URL(s):<br><br>${sievedUrls.map(u=>`<div style="word-break:break-all;margin-bottom:8px">${esc(u)}</div>`).join('')}`:'No Facebook URLs found.';
+}
+function copySievedUrls(){
+  if(!sievedUrls.length) sieveUrls();
+  if(!sievedUrls.length) return;
+  navigator.clipboard.writeText(sievedUrls.join('\n'));
+  sieveResult.innerHTML += '<br>Copied.';
+}
+function saveSievedUrls(){
+  if(!sievedUrls.length) sieveUrls();
+  const existing=new Set(posts().map(p=>p.url).filter(Boolean));
+  const fresh=sievedUrls.filter(u=>!existing.has(u)).map(u=>({id:crypto.randomUUID(),author:'Facebook URL',type:'Saved',title:u,text:u,url:u,image:'',created:Date.now(),read:false}));
+  if(!fresh.length){sieveResult.innerHTML += '<br>No new URLs to save.';return;}
+  save([...fresh,...posts()]);
+  sieveResult.innerHTML += `<br>Saved ${fresh.length} new URL(s).`;
+  render();
+}
+
 function exportJson(){ const blob=new Blob([JSON.stringify(posts(),null,2)],{type:'application/json'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='facebook-reader-posts.json'; a.click(); }
 function importJson(e){ const f=e.target.files[0]; if(!f)return; const r=new FileReader(); r.onload=()=>{try{const data=JSON.parse(r.result); save([...data,...posts()]); render()}catch{alert('Invalid JSON')}}; r.readAsText(f); }
 function loadSample(){save([...sample,...posts()]);render()}
