@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Facebook Feed Reader</title>
+  <style>
+    :root{
+      --bg:#0f172a;--panel:#111827;--panel2:#1f2937;--card:#132033;--line:#334155;--text:#f8fafc;--muted:#cbd5e1;--blue:#38bdf8;--green:#22c55e;--danger:#ef4444;
+    }
+    *{box-sizing:border-box} body{margin:0;background:linear-gradient(135deg,#0f172a,#111827 45%,#172033);color:var(--text);font-family:Arial,Helvetica,sans-serif;}
+    .app{max-width:1180px;margin:0 auto;padding:16px 14px 80px;}
+    .top{position:sticky;top:0;z-index:20;margin:0 -8px 18px;padding:16px;background:rgba(17,24,39,.95);backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:22px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+    .brand{display:flex;align-items:center;gap:10px;margin-bottom:14px}.logo{width:44px;height:44px;border-radius:14px;background:var(--blue);color:#06111f;font-weight:900;font-size:28px;display:grid;place-items:center}.brand h1{font-size:22px;margin:0}.brand p{margin:2px 0 0;color:var(--muted);font-size:13px}
+    .tabs,.tools{display:flex;gap:10px;flex-wrap:wrap}.tab,.btn,select,input,textarea{border:1px solid var(--line);background:#172238;color:var(--text);border-radius:18px;padding:11px 15px;font-size:15px}.tab{cursor:pointer;font-weight:700}.tab.active{background:var(--blue);color:#05121f;border-color:var(--blue)}.tools{margin-top:12px}.tools input{flex:1;min-width:230px;background:#020617}.btn{cursor:pointer}.btn:hover,.tab:hover{filter:brightness(1.1)}
+    .layout{display:grid;grid-template-columns:1fr 330px;gap:16px}.composer,.settings,.feed-card{background:rgba(19,32,51,.92);border:1px solid var(--line);border-radius:24px;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.22)}
+    .composer,.settings{padding:16px;margin-bottom:16px}.composer h2,.settings h2{font-size:18px;margin:0 0 12px}.row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}.composer input,.composer textarea,.settings textarea{width:100%;border-radius:14px}.composer textarea,.settings textarea{min-height:90px;resize:vertical}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}.primary{background:var(--blue);color:#04111f;border-color:var(--blue);font-weight:800}.danger{background:#311520;border-color:#7f1d1d}.small{font-size:12px;color:var(--muted)}
+    .feed{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.feed-card{display:flex;flex-direction:column;min-height:360px}.cover{height:230px;background:#0b1020;object-fit:cover;width:100%;border-bottom:1px solid var(--line)}.noimg{height:230px;display:grid;place-items:center;background:linear-gradient(135deg,#22324f,#0b1020);font-size:48px}.body{padding:15px;display:flex;flex-direction:column;gap:10px;flex:1}.meta{font-size:12px;color:#7dd3fc}.title{font-size:20px;font-weight:900;line-height:1.25}.text{color:#f1f5f9;line-height:1.45}.card-actions{margin-top:auto;display:flex;gap:8px;flex-wrap:wrap}.pill{border:1px solid var(--line);border-radius:999px;padding:9px 13px;background:#1a263b;color:white;cursor:pointer}.tag{font-size:12px;padding:4px 8px;background:#0f172a;border:1px solid var(--line);border-radius:999px;color:var(--muted)}
+    .modal{position:fixed;inset:0;background:rgba(0,0,0,.62);display:none;align-items:center;justify-content:center;z-index:50;padding:18px}.modal.show{display:flex}.modal-card{max-width:760px;width:100%;max-height:86vh;overflow:auto;background:#111827;border:1px solid var(--line);border-radius:24px;padding:18px}.close{float:right}.full{white-space:pre-wrap;line-height:1.55;color:#e5e7eb}.hidden{display:none!important}
+    @media(max-width:980px){.layout{grid-template-columns:1fr}.feed{grid-template-columns:repeat(2,minmax(0,1fr))}.side{order:-1}}@media(max-width:640px){.app{padding:10px 8px 70px}.top{border-radius:18px;padding:12px}.feed{grid-template-columns:1fr}.row{grid-template-columns:1fr}.cover,.noimg{height:260px}.brand h1{font-size:18px}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <section class="top">
+      <div class="brand"><div class="logo">f</div><div><h1>Facebook Feed Reader</h1><p>Paste posts, save links, read summaries, filter by feed.</p></div></div>
+      <div class="tabs" id="tabs"></div>
+      <div class="tools">
+        <select id="typeFilter"><option value="all">All posts</option><option>Friends</option><option>Pages</option><option>Groups</option><option>Saved</option></select>
+        <select id="sortMode"><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="unread">Unread first</option></select>
+        <input id="search" placeholder="Search title, post text, author..." />
+        <button class="btn" onclick="render()">Refresh</button>
+      </div>
+    </section>
+
+    <div class="layout">
+      <main>
+        <section class="composer">
+          <h2>Add Facebook post / copied feed</h2>
+          <div class="row"><input id="author" placeholder="Author / Page / Group" /><input id="postUrl" placeholder="Facebook post URL (optional)" /></div>
+          <div class="row"><input id="imageUrl" placeholder="Image URL (optional)" /><select id="feedType"><option>Friends</option><option>Pages</option><option>Groups</option><option>Saved</option></select></div>
+          <input id="headline" placeholder="Title / short headline" style="margin-bottom:10px" />
+          <textarea id="postText" placeholder="Paste copied Facebook post text here"></textarea>
+          <div class="actions"><button class="btn primary" onclick="addPost()">Save Post</button><button class="btn" onclick="clearForm()">Clear</button><button class="btn" onclick="loadSample()">Load Sample</button></div>
+          <div class="small">Tip: for privacy, this is local-first. It stores posts in this browser using localStorage.</div>
+        </section>
+        <section class="feed" id="feed"></section>
+      </main>
+      <aside class="side">
+        <section class="settings">
+          <h2>Bulk paste</h2>
+          <textarea id="bulk" placeholder="Paste several posts. Separate each post with ---"></textarea>
+          <div class="actions"><button class="btn primary" onclick="bulkImport()">Import</button><button class="btn" onclick="exportJson()">Export JSON</button><label class="btn"><input type="file" accept="application/json" class="hidden" onchange="importJson(event)">Import JSON</label></div>
+        </section>
+        <section class="settings">
+          <h2>Reader controls</h2>
+          <p class="small">Use tabs to show feed types. Click Read to open full post. Mark read/unread to manage backlog.</p>
+          <div id="stats" class="small"></div>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <div class="modal" id="modal"><div class="modal-card"><button class="pill close" onclick="closeModal()">Close</button><div id="modalContent"></div></div></div>
+
+<script>
+const KEY='fb_reader_posts_v1';
+let active='All';
+const sample=[
+ {id:crypto.randomUUID(),author:'CNA',type:'Pages',title:'Singapore updates',text:'Key updates from today. This is a sample post card. Paste actual Facebook content into the app to build your personal feed reader.',url:'',image:'',created:Date.now()-100000,read:false},
+ {id:crypto.randomUUID(),author:'Economics Teachers Group',type:'Groups',title:'New classroom resource shared',text:'A teacher shared a useful resource with discussion prompts and lesson ideas. Save it here and read later.',url:'',image:'',created:Date.now()-300000,read:false},
+ {id:crypto.randomUUID(),author:'Friend',type:'Friends',title:'Weekend plans',text:'Remember to check the details and reply later. This sample mimics a copied personal feed item.',url:'',image:'',created:Date.now()-500000,read:true}
+];
+function posts(){return JSON.parse(localStorage.getItem(KEY)||'[]')}
+function save(x){localStorage.setItem(KEY,JSON.stringify(x))}
+function init(){ if(!localStorage.getItem(KEY)) save(sample); drawTabs(); render(); }
+function drawTabs(){ const names=['All','Friends','Pages','Groups','Saved','Unread']; tabs.innerHTML=names.map(n=>`<button class="tab ${active===n?'active':''}" onclick="active='${n}';drawTabs();render()">${n}</button>`).join(''); }
+function addPost(){ const p={id:crypto.randomUUID(),author:author.value.trim()||'Unknown',type:feedType.value,title:headline.value.trim()||'Untitled post',text:postText.value.trim(),url:postUrl.value.trim(),image:imageUrl.value.trim(),created:Date.now(),read:false}; if(!p.text){alert('Paste the post text first.');return} save([p,...posts()]); clearForm(); render(); }
+function clearForm(){['author','postUrl','imageUrl','headline','postText'].forEach(id=>document.getElementById(id).value='')}
+function render(){ let q=search.value.toLowerCase(), t=typeFilter.value, arr=posts(); if(active!=='All') arr= active==='Unread'?arr.filter(p=>!p.read):arr.filter(p=>p.type===active); if(t!=='all') arr=arr.filter(p=>p.type===t); if(q) arr=arr.filter(p=>(p.title+p.text+p.author).toLowerCase().includes(q)); if(sortMode.value==='newest') arr.sort((a,b)=>b.created-a.created); if(sortMode.value==='oldest') arr.sort((a,b)=>a.created-b.created); if(sortMode.value==='unread') arr.sort((a,b)=>Number(a.read)-Number(b.read)||b.created-a.created); feed.innerHTML=arr.map(card).join('')||'<p>No posts found.</p>'; const all=posts(); stats.innerHTML=`Total: ${all.length}<br>Unread: ${all.filter(p=>!p.read).length}<br>Saved: ${all.filter(p=>p.type==='Saved').length}`; }
+function card(p){ const img=p.image?`<img class="cover" src="${esc(p.image)}" onerror="this.outerHTML='<div class=noimg>f</div>'">`:`<div class="noimg">f</div>`; return `<article class="feed-card">${img}<div class="body"><div class="meta">${esc(p.type)} · ${new Date(p.created).toLocaleDateString()} · ${p.read?'Read':'Unread'}</div><div class="title">${esc(p.title)}</div><div><span class="tag">${esc(p.author)}</span></div><div class="text">${esc(p.text).slice(0,180)}${p.text.length>180?'...':''}</div><div class="card-actions"><button class="pill" onclick="openPost('${p.id}')">Read</button>${p.url?`<a class="pill" href="${esc(p.url)}" target="_blank">Open</a>`:''}<button class="pill" onclick="toggleRead('${p.id}')">${p.read?'Unread':'Mark read'}</button><button class="pill" onclick="removePost('${p.id}')">Delete</button></div></div></article>` }
+function openPost(id){ const p=posts().find(x=>x.id===id); if(!p)return; modalContent.innerHTML=`<h2>${esc(p.title)}</h2><p class="meta">${esc(p.author)} · ${esc(p.type)} · ${new Date(p.created).toLocaleString()}</p><div class="full">${esc(p.text)}</div>${p.url?`<p><a class="pill" href="${esc(p.url)}" target="_blank">Open Facebook Post</a></p>`:''}`; modal.classList.add('show'); }
+function closeModal(){modal.classList.remove('show')}
+function toggleRead(id){save(posts().map(p=>p.id===id?{...p,read:!p.read}:p));render()}
+function removePost(id){ if(confirm('Delete this post?')){save(posts().filter(p=>p.id!==id));render()} }
+function bulkImport(){ const chunks=bulk.value.split(/\n---+\n/g).map(s=>s.trim()).filter(Boolean); if(!chunks.length)return; const add=chunks.map(x=>({id:crypto.randomUUID(),author:'Bulk import',type:'Saved',title:x.split('\n')[0].slice(0,80)||'Imported post',text:x,url:'',image:'',created:Date.now(),read:false})); save([...add,...posts()]); bulk.value=''; render(); }
+function exportJson(){ const blob=new Blob([JSON.stringify(posts(),null,2)],{type:'application/json'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='facebook-reader-posts.json'; a.click(); }
+function importJson(e){ const f=e.target.files[0]; if(!f)return; const r=new FileReader(); r.onload=()=>{try{const data=JSON.parse(r.result); save([...data,...posts()]); render()}catch{alert('Invalid JSON')}}; r.readAsText(f); }
+function loadSample(){save([...sample,...posts()]);render()}
+function esc(s=''){return String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]))}
+init();
+</script>
+</body>
+</html>
